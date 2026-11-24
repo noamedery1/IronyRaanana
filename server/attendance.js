@@ -7,6 +7,11 @@ import { broadcast } from './notify.js';
 
 const VALID = new Set(['in', 'out']);
 
+// SQL that normalizes a `team` column the same way the JS nrm() does: strip ' " ׳ ״ and collapse
+// whitespace, then trim. Used to match a team across apostrophe/space variants (schedule vs the
+// stored registration/attendance). POSIX [[:space:]] avoids backslash-escaping headaches.
+const NORM_TEAM = `btrim(regexp_replace(regexp_replace(team, '[''"׳״]', '', 'g'), '[[:space:]]+', ' ', 'g'))`;
+
 // The name the coach sees for a membership: the player name if the parent set one, else the
 // registered (parent) name. The roster SQL must mirror this exactly — COALESCE(NULLIF(display_name,''),
 // name) — or a child shows as both "coming" and "no-reply". Keep the two in sync.
@@ -107,13 +112,18 @@ export async function getTeamRsvp(slug, trainerToken, { team, from }) {
     const coaches = (tr.rows[0].teams || '').split(/[,;\n]/).map(nrm);
     if (!coaches.includes(nrm(team))) throw new Error('הקבוצה לא משויכת למאמן');
     const since = /^\d{4}-\d{2}-\d{2}$/.test(from || '') ? from : '0000-00-00';
+    // Match the team by its NORMALIZED form (strip ' " ׳ ״, collapse spaces) so a membership or
+    // attendance row stored as "טרום ב" still lines up with a schedule/trainer team "טרום ב'". The
+    // JS nrm() and this SQL must stay in sync. Without it an apostrophe/space variant between the
+    // registration and the schedule made the coach see neither the response nor the roster name.
+    const nteam = nrm(team);
     const resp = await pool.query(
         `SELECT member_name AS name, date, start_time, status FROM attendance
-         WHERE club_id=$1 AND team=$2 AND date >= $3 ORDER BY date, start_time`,
-        [cid, team, since]);
+         WHERE club_id=$1 AND ${NORM_TEAM} = $2 AND date >= $3 ORDER BY date, start_time`,
+        [cid, nteam, since]);
     const roster = await pool.query(
-        `SELECT DISTINCT COALESCE(NULLIF(display_name,''), name) AS name FROM app_users WHERE club_id=$1 AND role='member' AND team=$2 AND name <> '' ORDER BY name`,
-        [cid, team]);
+        `SELECT DISTINCT COALESCE(NULLIF(display_name,''), name) AS name FROM app_users WHERE club_id=$1 AND role='member' AND ${NORM_TEAM} = $2 AND name <> '' ORDER BY name`,
+        [cid, nteam]);
     return { team, roster: roster.rows.map((r) => r.name), responses: resp.rows };
 }
 
@@ -130,11 +140,12 @@ export async function getAttendanceReport(slug, trainerToken, { team, from, to }
     if (!(tr.rows[0].teams || '').split(/[,;\n]/).map(nrm0).includes(nrm0(team))) throw new Error('הקבוצה לא משויכת למאמן');
     const lo = /^\d{4}-\d{2}-\d{2}$/.test(from || '') ? from : '0000-00-00';
     const hi = /^\d{4}-\d{2}-\d{2}$/.test(to || '') ? to : '9999-12-31';
+    const nteam = nrm0(team);
     const rows = (await pool.query(
-        `SELECT member_name AS name, date, start_time, status FROM attendance WHERE club_id=$1 AND team=$2 AND date BETWEEN $3 AND $4`,
-        [cid, team, lo, hi])).rows;
+        `SELECT member_name AS name, date, start_time, status FROM attendance WHERE club_id=$1 AND ${NORM_TEAM} = $2 AND date BETWEEN $3 AND $4`,
+        [cid, nteam, lo, hi])).rows;
     const occ = new Set(rows.map((r) => `${r.date}|${r.start_time || ''}`)).size;
-    const roster = (await pool.query(`SELECT DISTINCT COALESCE(NULLIF(display_name,''), name) AS name FROM app_users WHERE club_id=$1 AND role='member' AND team=$2 AND name <> ''`, [cid, team])).rows.map((r) => r.name);
+    const roster = (await pool.query(`SELECT DISTINCT COALESCE(NULLIF(display_name,''), name) AS name FROM app_users WHERE club_id=$1 AND role='member' AND ${NORM_TEAM} = $2 AND name <> ''`, [cid, nteam])).rows.map((r) => r.name);
     const agg = {};
     roster.forEach((n) => { agg[n] = { name: n, in: 0, out: 0 }; });
     rows.forEach((r) => { const a = agg[r.name] || (agg[r.name] = { name: r.name, in: 0, out: 0 }); if (r.status === 'in') a.in++; else if (r.status === 'out') a.out++; });

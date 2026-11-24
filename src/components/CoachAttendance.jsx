@@ -38,11 +38,27 @@ export default function CoachAttendance({ clubSlug, trainer }) {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const today = new Date().toISOString().slice(0, 10);
-            const { sessions = [] } = await fetch(`/api/${clubSlug}/schedule`).then((r) => r.json()).catch(() => ({ sessions: [] }));
+            const pad = (n) => String(n).padStart(2, '0');
+            const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            const nowD = new Date();
+            const today = fmt(new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate())); // local, matches the board
+            const data = await fetch(`/api/${clubSlug}/schedule`).then((r) => r.json()).catch(() => ({ sessions: [] }));
+            const sessions = data.sessions || [];
+            // The live publication can be a PAST week (recurring schedules aren't re-published weekly).
+            // The parent board rolls those dates forward to the current week — and parents mark RSVP on
+            // the rolled date. Mirror that here, or the coach's occurrences keep the raw past dates,
+            // every one is filtered out (date < today), and the parents' marks line up with nothing.
+            const curSun = new Date(nowD); curSun.setHours(0, 0, 0, 0); curSun.setDate(curSun.getDate() - curSun.getDay());
+            const rollToCurrent = data.publication?.week_start && data.publication.week_start < fmt(curSun);
+            const dateForDow = (dow) => { const d = new Date(curSun); d.setDate(d.getDate() + Number(dow)); return fmt(d); };
             const up = sessions
-                .filter((s) => s.team && myTeams.includes(nrm(s.team)) && s.date && s.date >= today && (s.status || 'active') !== 'cancelled')
-                .map((s) => ({ team: s.team, date: s.date, start_time: s.start_time || '', type: s.type || 'training' }))
+                .filter((s) => s.team && myTeams.includes(nrm(s.team)) && (s.status || 'active') !== 'cancelled')
+                .map((s) => {
+                    const dow = Number.isInteger(s.day_of_week) ? s.day_of_week : (s.date ? new Date(`${s.date}T00:00:00`).getDay() : null);
+                    const date = rollToCurrent ? (dow === null ? s.date : dateForDow(dow)) : s.date;
+                    return { team: s.team, date, start_time: s.start_time || '', type: s.type || 'training' };
+                })
+                .filter((o) => o.date && o.date >= today)
                 .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
             setOccs(up);
             const teams = [...new Set(up.map((o) => o.team))];
