@@ -85,7 +85,16 @@ export async function docxToCsv(file) {
 // One PDF page's text items → a 2-D grid (bands × columns). Bands group the fine text
 // rows of one table row (a cell's time+location lines) using vertical-gap detection, so
 // each team ends up on ONE grid row regardless of how many lines its cells have.
-function pageItemsToGrid(items) {
+// Typical within-row line gap: median of the smallest ~40% of row gaps. Scaling it gives a band
+// threshold (lineHeight × ~1.9) that separates lines-within-a-row from the larger between-row gaps
+// — a fallback when the auto threshold mis-clusters and merges every team into one band.
+const lineHeight = (items) => {
+    const rowC = clusterCenters(items.map((i) => i.y), 4);
+    const gaps = rowC.slice(1).map((v, i) => v - rowC[i]).filter((x) => x > 0).sort((a, b) => a - b);
+    return median(gaps.slice(0, Math.max(1, Math.ceil(gaps.length * 0.4))));
+};
+
+function pageItemsToGrid(items, forceThresh) {
     const rowC = clusterCenters(items.map((i) => i.y), 4);      // fine rows
     const gaps = rowC.slice(1).map((v, i) => v - rowC[i]);
     // Row gaps are bimodal: small (lines within one table row: name-wrap, time, location)
@@ -97,6 +106,8 @@ function pageItemsToGrid(items) {
     for (let i = Math.floor(g.length / 2); i < g.length - 1; i++) {
         if (g[i + 1] - g[i] >= Math.max(2, g[i] * 0.25)) { thresh = (g[i] + g[i + 1]) / 2; break; }
     }
+    // Caller override (the pdfToCsv retry) when the auto threshold produced an unparseable table.
+    if (forceThresh != null) thresh = forceThresh;
     const bands = [[0]];
     for (let i = 1; i < rowC.length; i++) (rowC[i] - rowC[i - 1] > thresh) ? bands.push([i]) : bands[bands.length - 1].push(i);
     const bandOfFine = (fi) => bands.findIndex((b) => b.includes(fi));
@@ -121,15 +132,24 @@ export async function pdfToCsv(file) {
     const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
     const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-    const rows = [];
+    const pages = [];
     for (let p = 1; p <= doc.numPages; p++) {
         const page = await doc.getPage(p);
         const vp = page.getViewport({ scale: 1 });
         const tc = await page.getTextContent();
         const items = tc.items.filter((it) => it.str && it.str.trim())
             .map((it) => ({ x: it.transform[4], y: vp.height - it.transform[5], str: it.str }));
-        if (items.length) rows.push(...pageItemsToGrid(items));
+        if (items.length) pages.push(items);
     }
-    if (!rows.length) throw new Error('לא הצלחנו לקרוא טקסט מה-PDF.');
-    return tableToCsv(rows);
+    if (!pages.length) throw new Error('לא הצלחנו לקרוא טקסט מה-PDF.');
+    // Reconstruct the table. The row-band threshold is auto-detected, but some PDFs' line spacing
+    // defeats it (every team collapses into one band → no day-header row → rejected). Try the auto
+    // threshold first (unchanged for PDFs that already import), then a few line-height multiples,
+    // and keep the first that yields a real table. The manager reviews the result in Preview anyway.
+    const buildRows = (mult) => pages.flatMap((items) => pageItemsToGrid(items, mult == null ? null : lineHeight(items) * mult));
+    let lastErr;
+    for (const mult of [null, 1.9, 1.7, 2.1, 1.5, 2.3]) {
+        try { return tableToCsv(buildRows(mult)); } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('לא זוהתה טבלת לו"ז ב-PDF.');
 }
