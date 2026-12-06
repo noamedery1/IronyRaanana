@@ -666,7 +666,7 @@ function PublicSchedule() {
                         parent and operator views so you can switch either way. Replaces the old floating
                         account bar (which duplicated these teams and whose exit didn't work in-app). */}
                     {(() => {
-                        const clubMemberships = getMemberships().filter((m) => teams.some((tt) => tt.name === m.team || tt.label === m.team));
+                        const clubMemberships = getMemberships().filter((m) => teams.some((tt) => tt.name === m.team || tt.label === m.team) || rosterNames.includes(m.team));
                         const hasOperator = !!getOperatorToken();
                         if (clubMemberships.length + (hasOperator ? 1 : 0) < 2) return null;
                         const role = localStorage.getItem('userRole');
