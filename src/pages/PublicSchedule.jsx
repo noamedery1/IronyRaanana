@@ -95,6 +95,7 @@ function PublicSchedule() {
     const [data, setData] = useState([]);
     const [teams, setTeams] = useState([]); // Array of objects
     const [rosterNames, setRosterNames] = useState([]); // club's real team roster (incl. teams with no sessions this week)
+    const [rosterLoaded, setRosterLoaded] = useState(false); // guard: don't judge a team "foreign" before the roster is in
     const [headers, setHeaders] = useState([]);
     const [dayStart, setDayStart] = useState(1);
 
@@ -306,7 +307,8 @@ function PublicSchedule() {
         fetch(`/api/${club.slug}/teams`)
             .then((r) => (r.ok ? r.json() : { teams: [] }))
             .then((d) => { if (alive) setRosterNames((d.teams || []).map((x) => x.name).filter(Boolean)); })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => { if (alive) setRosterLoaded(true); });
         return () => { alive = false; };
     }, [club.slug]);
 
@@ -318,6 +320,9 @@ function PublicSchedule() {
         // DIFFERENT club, switch to a membership that belongs to THIS club (or none) — so one club
         // never shows another club's teams.
         if (identity.role === 'member' && memberTeam && !inClub(memberTeam)) {
+            // The roster fetch is async — until it's in, an off-week team of THIS club looks "foreign".
+            // Don't switch/clear yet, or we'd bounce the parent off their (empty-this-week) team.
+            if (!rosterLoaded) return;
             const mine = getMemberships().find((m) => inClub(m.team));
             setMemberTeam(mine ? mine.team : '');
             return;
@@ -329,7 +334,7 @@ function PublicSchedule() {
         // "not published yet" empty state shows — otherwise the board would keep displaying
         // the PREVIOUS team's schedule, making two teams look identical.
         setSelectedTeamId(f ? f.value : '');
-    }, [memberTeam, teams, rosterNames]);
+    }, [memberTeam, teams, rosterNames, rosterLoaded]);
 
     const getTeamObj = () => {
         if (!selectedTeamId) return null;
