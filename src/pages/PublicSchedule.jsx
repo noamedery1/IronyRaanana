@@ -750,7 +750,7 @@ function PublicSchedule() {
                         <div className="empty-state">
                             {memberTeam
                                 ? <><h3>שלום! את/ה רשום/ה לקבוצת {memberTeam} ✅</h3>
-                                    <p style={{ color: 'var(--text-dim)', marginTop: '0.6rem' }}>הלו"ז של הקבוצה עדיין לא פורסם. תקבלו התראה כאן ברגע שהמאמן/המנהל יפרסם אותו.</p></>
+                                    <p style={{ color: 'var(--text-dim)', marginTop: '0.6rem' }}>אין אימונים מתוכננים לקבוצה לשבוע זה. תקבלו התראה כאן ברגע שיתווסף אימון.</p></>
                                 : <h3>{t('pick_team')}</h3>}
                         </div>
                     ) : (
