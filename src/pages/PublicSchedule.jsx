@@ -94,6 +94,7 @@ function PublicSchedule() {
     const [locations, setLocations] = useState([]); // Store active halls for dropdown
     const [data, setData] = useState([]);
     const [teams, setTeams] = useState([]); // Array of objects
+    const [rosterNames, setRosterNames] = useState([]); // club's real team roster (incl. teams with no sessions this week)
     const [headers, setHeaders] = useState([]);
     const [dayStart, setDayStart] = useState(1);
 
@@ -297,9 +298,22 @@ function PublicSchedule() {
 
     // When the active member team changes (multi-team parent switching), point the
     // schedule at that team once the board data is loaded.
+    // The club's real team roster — so a team that simply has NO sessions this week (seasonal break,
+    // off week) is still recognised as belonging to this club and a member stays connected to it.
+    // Public endpoint; DB-backed clubs only — a sheet club just has an empty roster (prior behaviour).
+    useEffect(() => {
+        let alive = true;
+        fetch(`/api/${club.slug}/teams`)
+            .then((r) => (r.ok ? r.json() : { teams: [] }))
+            .then((d) => { if (alive) setRosterNames((d.teams || []).map((x) => x.name).filter(Boolean)); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [club.slug]);
+
     useEffect(() => {
         if (!teams.length) return;
-        const inClub = (name) => teams.some((t) => t.name === name || t.label === name);
+        const inClub = (name) => teams.some((t) => t.name === name || t.label === name)
+            || rosterNames.includes(name);
         // Memberships are shared across clubs on the same origin. If the active team belongs to a
         // DIFFERENT club, switch to a membership that belongs to THIS club (or none) — so one club
         // never shows another club's teams.
@@ -315,7 +329,7 @@ function PublicSchedule() {
         // "not published yet" empty state shows — otherwise the board would keep displaying
         // the PREVIOUS team's schedule, making two teams look identical.
         setSelectedTeamId(f ? f.value : '');
-    }, [memberTeam, teams]);
+    }, [memberTeam, teams, rosterNames]);
 
     const getTeamObj = () => {
         if (!selectedTeamId) return null;
