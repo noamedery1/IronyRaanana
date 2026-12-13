@@ -523,6 +523,28 @@ function PublicSchedule() {
         return c && c.trim() && !c.toLowerCase().includes('xxx');
     });
 
+    // Week switcher (prev/this/next). Defined here so it can render in BOTH the schedule view AND the
+    // empty-state: a parent who lands on a week their team has no sessions in must still be able to
+    // switch back to a week that does — otherwise the switcher vanished with the schedule and they were
+    // stranded on the empty week with no way back.
+    const weekSwitcher = (() => {
+        const prev = sundayStr(-1), cur = sundayStr(0), nxt = sundayStr(1);
+        const near = [prev, cur, nxt].filter((w) => availableWeeks.includes(w));
+        if (near.length < 2) return null;
+        const label = (w) => (w === prev ? 'שבוע קודם' : w === cur ? 'השבוע' : 'שבוע הבא');
+        const act = activeWeek || cur;
+        return (
+            <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center', flexWrap: 'wrap', margin: '0 0 1rem' }}>
+                {near.map((w) => (
+                    <button key={w} onClick={() => { setActiveWeek(w); loadWeek(w); }}
+                        className={`vtab ${act === w ? 'on' : ''}`} style={{ fontWeight: 700 }}>
+                        {label(w)}
+                    </button>
+                ))}
+            </div>
+        );
+    })();
+
     // Unregistered visitor: don't expose the club board — show a welcome/explainer
     // with a link to the product page. Parents reach their team via their invite link.
     if (isAnonymous) {
@@ -747,12 +769,15 @@ function PublicSchedule() {
                     ) : viewMode === 'daily' ? (
                         <DailyView data={data} headers={headers} teams={teams} dayStart={dayStart} defaultGender="M" />
                     ) : !selectedTeamId ? (
-                        <div className="empty-state">
-                            {memberTeam
-                                ? <><h3>שלום! את/ה רשום/ה לקבוצת {memberTeam} ✅</h3>
-                                    <p style={{ color: 'var(--text-dim)', marginTop: '0.6rem' }}>אין אימונים מתוכננים לקבוצה לשבוע זה. תקבלו התראה כאן ברגע שיתווסף אימון.</p></>
-                                : <h3>{t('pick_team')}</h3>}
-                        </div>
+                        <>
+                            {weekSwitcher}
+                            <div className="empty-state">
+                                {memberTeam
+                                    ? <><h3>שלום! את/ה רשום/ה לקבוצת {memberTeam} ✅</h3>
+                                        <p style={{ color: 'var(--text-dim)', marginTop: '0.6rem' }}>אין אימונים מתוכננים לקבוצה לשבוע זה. תקבלו התראה כאן ברגע שיתווסף אימון.</p></>
+                                    : <h3>{t('pick_team')}</h3>}
+                            </div>
+                        </>
                     ) : (
                         <>
                             {/* ===== HERO: next training ===== */}
@@ -809,23 +834,7 @@ function PublicSchedule() {
                             </section>
 
                             {/* ===== week switcher (only when more than one week is published) ===== */}
-                            {(() => {
-                                const prev = sundayStr(-1), cur = sundayStr(0), nxt = sundayStr(1);
-                                const near = [prev, cur, nxt].filter((w) => availableWeeks.includes(w));
-                                if (near.length < 2) return null;
-                                const label = (w) => (w === prev ? 'שבוע קודם' : w === cur ? 'השבוע' : 'שבוע הבא');
-                                const act = activeWeek || cur;
-                                return (
-                                    <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center', flexWrap: 'wrap', margin: '0 0 1rem' }}>
-                                        {near.map((w) => (
-                                            <button key={w} onClick={() => { setActiveWeek(w); loadWeek(w); }}
-                                                className={`vtab ${act === w ? 'on' : ''}`} style={{ fontWeight: 700 }}>
-                                                {label(w)}
-                                            </button>
-                                        ))}
-                                    </div>
-                                );
-                            })()}
+                            {weekSwitcher}
 
                             {/* ===== full weekly schedule ===== */}
                             {memberTeam ? (
