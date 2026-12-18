@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import Papa from 'papaparse';
 import { Link, useNavigate } from 'react-router-dom';
 import '../App.css';
-import { flattenScheduleData, exportToExcel, parseHeaderDate, parseTime, createICSFile, parseCellContent, sessionsToRows } from '../utils/scheduleUtils';
+import { flattenScheduleData, exportToExcel, parseHeaderDate, parseCellContent, sessionsToRows } from '../utils/scheduleUtils';
 import LeagueGamesBanner from '../components/LeagueGamesBanner';
 import HallView from '../components/HallView';
 import DailyView from '../components/DailyView';
@@ -19,7 +19,6 @@ import FamilyToday from '../components/FamilyToday.jsx';
 import PlayerNamePrompt from '../components/PlayerNamePrompt.jsx';
 import { syncReminders } from '../nativeReminders.js';
 import { encodePathSeg } from '../encodeSeg.js';
-import { isNativeApp } from '../native.js';
 
 // Alias for compatibility if needed, or just use parseCellContent directly
 const parseScheduleContent = parseCellContent;
@@ -421,37 +420,6 @@ function PublicSchedule() {
         window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, '_blank');
     };
 
-    // ---- Save to calendar (ICS) (logic preserved) ----
-    const saveToCalendar = () => {
-        const schedule = getTeamObj()?.row;
-        if (!schedule) return;
-        const teamName = getSelectedTeamName();
-        const events = headers.slice(dayStart, dayStart + 7).map((dayHeader, idx) => {
-            const content = schedule[dayStart + idx];
-            if (!content || !content.trim() || content.includes('xxx')) return null;
-            const { location, time, isMatch } = parseScheduleContent(content);
-            const date = parseHeaderDate(dayHeader);
-            if (!date) return null;
-            const timeParts = time.split('-');
-            const startT = parseTime(timeParts[0]);
-            const endT = timeParts[1] ? parseTime(timeParts[1]) : { h: startT.h + 1, m: startT.m + 30 };
-            const startDate = new Date(date);
-            startDate.setHours(startT.h, startT.m);
-            const endDate = new Date(date);
-            endDate.setHours(endT.h, endT.m);
-            return {
-                title: `${isMatch ? `${sportEmoji()} משחק` : 'אימון'} - ${teamName}`,
-                location: location,
-                details: `אימון קבוצת ${teamName}`,
-                start: startDate,
-                end: endDate
-            };
-        }).filter(Boolean);
-
-        if (events.length > 0) {
-            createICSFile(events, `Luaz_${teamName.replace(/\s+/g, '_')}`);
-        }
-    };
 
     // ---- Compute the nearest upcoming session for the hero card ----
     const getNextTraining = () => {
@@ -804,17 +772,9 @@ function PublicSchedule() {
                                         <button onClick={shareWhatsApp} className="whatsapp-btn action-btn" style={{ background: '#25D366' }}>
                                             <span>{t('share_whatsapp')}</span><span>💬</span>
                                         </button>
-                                        {/* Live calendar subscribe shows everywhere, including the native app —
-                                            it adds the team's schedule to the phone's own calendar and keeps it
-                                            auto-updated (webcal feed). In-app the links open via the OS (_system).
-                                            The static one-time .ics save stays web-only (an app user already has
-                                            the live schedule; a frozen export only confuses). */}
+                                        {/* Live calendar subscription only — it auto-updates on every schedule change. The old one-time
+                                            .ics export never updated and Android couldn't import it, so it's gone. */}
                                         <CalendarSubscribe teamLabel={getSelectedTeamName()} />
-                                        {!isNativeApp() && (
-                                            <button onClick={saveToCalendar} className="action-btn ghost" title={t('cal_save_title')}>
-                                                <span>{t('cal_save')}</span><span>📅</span>
-                                            </button>
-                                        )}
                                         <button onClick={() => setIsRegisterModalOpen(true)} className="action-btn ghost">
                                             <span>{t('updates')}</span><span>🔔</span>
                                         </button>

@@ -5,8 +5,12 @@ import { getActiveClub } from '../clubConfig.js';
 import { openExternal, isNativeApp } from '../native.js';
 import { isIOS } from '../inAppBrowser.js';
 
-// "Auto calendar" subscribe button + a centered chooser modal (not clipped by the hero card),
-// with cross-platform options: Apple (webcal), Android device (.ics), Google Calendar, copy link.
+// "Auto calendar" button + a centered chooser modal (not clipped by the hero card). Only a live
+// subscription keeps updating when the schedule changes, so every option here is one:
+//  - iPhone / Mac: webcal:// → the OS "Subscribe to calendar?" sheet (auto-updates).
+//  - Google on a computer: one-click "Add calendar?" with the live feed (auto-updates, syncs to phones).
+// No direct .ics download: on Android Chrome it only downloads a file the Google Calendar app can't
+// import ("can't launch event"), and even where it imports, it's a frozen copy that never updates.
 export default function CalendarSubscribe({ teamLabel }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
@@ -23,13 +27,9 @@ export default function CalendarSubscribe({ teamLabel }) {
     const httpsUrl = `${window.location.protocol}//${host}${path}`;
     const webcalUrl = `webcal://${host}${path}`;
 
-    // openExternal routes through the OS (`_system`) inside the native app, so webcal:// and the
-    // Google settings page open in the real calendar/browser instead of being blocked by the WebView.
+    // openExternal routes through the OS (`_system`) inside the native app, so webcal:// and Google
+    // open in the real calendar/browser instead of being blocked by the WebView.
     const apple = () => { openExternal(webcalUrl); setOpen(false); };
-    const android = () => { openExternal(httpsUrl); setOpen(false); };
-    // One-click subscribe: Google opens an "Add calendar?" dialog pre-filled with the feed — no
-    // copy/paste. webcal:// in cid = subscribe to the live feed (auto-updates), not a one-time import.
-    // On Android this lands in the phone's Google Calendar app (= the device calendar) and updates live.
     const google = () => {
         openExternal(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalUrl)}`, { webTarget: '_blank' });
         setOpen(false);
@@ -52,17 +52,13 @@ export default function CalendarSubscribe({ teamLabel }) {
                             <button onClick={() => setOpen(false)} style={{ background: 'var(--glass-2)', border: '1px solid var(--glass-border)', color: 'var(--text)', width: '30px', height: '30px', borderRadius: '50%', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            {/* In the native app the WebView keeps same-origin URLs internal, so the direct
-                                .ics (device/Android) can't hand off — hide it there and rely on webcal
-                                (iOS) and the Google add-by-URL (any Android) + copy, which open via the OS.
-                                Apple webcal is only useful where a webcal handler exists (iOS / the web). */}
+                            {/* Apple webcal only where a webcal handler exists (iPhone / Mac / desktop web). */}
                             {(!native || ios) && <button onClick={apple} style={item('#e5e7eb')}>🍎 {t('cal_apple')}</button>}
-                            {!native && <button onClick={android} style={item('#3ddc84')}>🤖 {t('cal_android')}</button>}
                             <button onClick={google} style={item('#4285f4')}>📅 {t('cal_google')}</button>
                             <button onClick={copy} style={item('#38bdf8')}>{copied ? t('cal_copied') : `🔗 ${t('cal_copy')}`}</button>
                         </div>
                         <p style={{ fontSize: '0.72rem', color: 'var(--text-dim)', lineHeight: 1.6, marginTop: '0.8rem' }}>
-                            {[(!native || ios) && t('cal_hint_apple'), !native && t('cal_hint_android'), t('cal_hint_google')].filter(Boolean).join(' · ')}
+                            {[(!native || ios) && t('cal_hint_apple'), t('cal_hint_google')].filter(Boolean).join(' · ')}
                         </p>
                     </div>
                 </div>

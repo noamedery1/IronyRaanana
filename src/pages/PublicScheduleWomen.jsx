@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import Papa from 'papaparse';
 import { Link } from 'react-router-dom';
 import '../App.css';
-import { parseHeaderDate, parseTime, createICSFile, parseCellContent } from '../utils/scheduleUtils';
+import { parseHeaderDate, parseCellContent } from '../utils/scheduleUtils';
 import LeagueGamesBanner from '../components/LeagueGamesBanner';
 import HallView from '../components/HallView';
 import DailyView from '../components/DailyView';
@@ -11,7 +11,6 @@ import NavButton from '../components/NavButton';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import { useI18n, LanguageSwitcher } from '../i18n.jsx';
 import { getActiveClub } from '../clubConfig.js';
-import { isNativeApp } from '../native.js';
 import { sportEmoji } from '../sportLabels.js';
 
 const parseScheduleContent = parseCellContent;
@@ -193,40 +192,6 @@ function PublicScheduleWomen() {
         window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`, '_blank');
     };
 
-    const saveToCalendar = () => {
-        const teamObj = getTeamObj();
-        if (!teamObj) return;
-        const schedule = teamObj.row;
-        const teamName = getSelectedTeamName();
-
-        const events = headers.slice(dayStart, dayStart + 7).map((dayHeader, idx) => {
-            const content = schedule[dayStart + idx];
-            if (!content || !content.trim() || content.includes('xxx')) return null;
-            const { location, time, isMatch } = parseScheduleContent(content);
-            const date = parseHeaderDate(dayHeader);
-            if (!date) return null;
-            const timeParts = time.split('-');
-            const startT = parseTime(timeParts[0]);
-            const endT = timeParts[1] ? parseTime(timeParts[1]) : { h: startT.h + 1, m: startT.m + 30 };
-            const startDate = new Date(date);
-            startDate.setHours(startT.h, startT.m);
-            const endDate = new Date(date);
-            endDate.setHours(endT.h, endT.m);
-            return {
-                title: `${isMatch ? `${sportEmoji()} משחק` : 'אימון'} - ${teamName}`,
-                location: location,
-                details: `אימון קבוצת ${teamName}`,
-                start: startDate,
-                end: endDate
-            };
-        }).filter(Boolean);
-
-        if (events.length > 0) {
-            createICSFile(events, `Luaz_${teamName.replace(/\s+/g, '_')}`);
-        } else {
-            alert('לא נמצאו אימון לייצוא השבוע.');
-        }
-    };
 
     const getNextTraining = () => {
         const teamObj = getTeamObj();
@@ -339,11 +304,6 @@ function PublicScheduleWomen() {
                                         {/* Live calendar subscribe shows everywhere (native too) — links open via
                                             the OS (_system) in-app. Static one-time .ics save stays web-only. */}
                                         <CalendarSubscribe teamLabel={getSelectedTeamName()} />
-                                        {!isNativeApp() && (
-                                            <button onClick={saveToCalendar} className="action-btn ghost" title={t('cal_save_title')}>
-                                                <span>{t('cal_save')}</span><span>📅</span>
-                                            </button>
-                                        )}
                                         <button onClick={() => setIsRegisterModalOpen(true)} className="action-btn ghost">
                                             <span>{t('updates')}</span><span>🔔</span>
                                         </button>

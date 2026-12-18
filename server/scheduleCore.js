@@ -60,12 +60,15 @@ const floatStamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.get
 
 export function buildICS(events, calendarName = 'Schedule') {
     let s = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Raanana//Scheduler//HE\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\n';
-    s += `X-WR-CALNAME:${icsEscape(calendarName)}\r\nX-PUBLISHED-TTL:PT1H\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n`;
+    // Times are floating (wall-clock). X-WR-TIMEZONE tells Google which zone that wall-clock is in —
+    // without it Google reads floating times in subscribed feeds as UTC (shifted 2–3h).
+    s += `X-WR-CALNAME:${icsEscape(calendarName)}\r\nX-WR-TIMEZONE:Asia/Jerusalem\r\nX-PUBLISHED-TTL:PT1H\r\nREFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n`;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'; // DTSTAMP must be UTC
     events.forEach(ev => {
         if (!ev.start || !ev.end) return;
         s += 'BEGIN:VEVENT\r\n';
         s += `UID:${ev.uid}@raanana.scheduler\r\n`;
-        s += `DTSTAMP:${floatStamp(ev.start)}\r\n`;
+        s += `DTSTAMP:${stamp}\r\n`;
         s += `DTSTART:${floatStamp(ev.start)}\r\n`;
         s += `DTEND:${floatStamp(ev.end)}\r\n`;
         s += `SUMMARY:${icsEscape(ev.title)}\r\n`;

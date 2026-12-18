@@ -342,60 +342,6 @@ export const exportToExcel = async (flatData, fileName = 'schedule.xlsx') => {
     saveAs(data, fileName);
 };
 
-// Google Calendar Link (Single Event)
-export const generateGoogleCalendarLink = (event) => {
-    // dates must be YYYYMMDDTHHMMSSZ
-    const formatDate = (date) => {
-        return date.toISOString().replace(/-|:|\.\d+/g, '');
-    };
-
-    const baseUrl = "https://calendar.google.com/calendar/render?action=TEMPLATE";
-    const title = encodeURIComponent(event.title);
-    const details = encodeURIComponent(event.details || '');
-    const location = encodeURIComponent(event.location || '');
-
-    // If we have real start/end dates
-    let datesParam = '';
-    if (event.start && event.end) {
-        datesParam = `&dates=${formatDate(event.start)}/${formatDate(event.end)}`;
-    }
-
-    return `${baseUrl}&text=${title}&details=${details}&location=${location}${datesParam}`;
-};
-
-// Helper: Parse time "17:00" to hours/minutes
-export const parseTime = (timeStr) => {
-    if (!timeStr) return { h: 0, m: 0 };
-    const [h, m] = timeStr.split(':').map(Number);
-    return { h: h || 0, m: m || 0 };
-};
-
-export const createICSFile = (events, calendarName = 'Schedule') => {
-    let icsContent = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Raanana//Scheduler//HE\nCALSCALE:GREGORIAN\nMETHOD:PUBLISH\n";
-
-    events.forEach(ev => {
-        if (!ev.start || !ev.end) return;
-
-        const formatDate = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-
-        icsContent += "BEGIN:VEVENT\n";
-        icsContent += `DTSTART:${formatDate(ev.start)}\n`;
-        icsContent += `DTEND:${formatDate(ev.end)}\n`;
-        icsContent += `SUMMARY:${ev.title}\n`;
-        icsContent += `DESCRIPTION:${ev.details || ''}\n`;
-        icsContent += `LOCATION:${ev.location || ''}\n`;
-        icsContent += `UID:${Date.now()}_${Math.random().toString(36).substr(2, 9)}@raanana.scheduler\n`;
-        icsContent += "END:VEVENT\n";
-    });
-
-    icsContent += "END:VCALENDAR";
-
-    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-    // Sanitize filename
-    const safeName = calendarName.replace(/[\\/:*?"<>|]/g, '_');
-    saveAs(blob, `${safeName}.ics`);
-};
-
 // Helper to extract unique hall names from raw data rows. Used for dropdowns.
 export const extractUniqueLocations = (rows, dayStartIndex) => {
     // rows: array of arrays (data rows from CSV)

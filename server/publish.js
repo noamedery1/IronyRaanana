@@ -217,8 +217,16 @@ export async function teamICS(slug, teamParam) {
     // Always return a VALID calendar (empty until the schedule is published) so a parent can
     // subscribe to the live/updating feed without hitting an error before there's a schedule.
     const sessions = (data && data.sessions) || [];
-    const rows = sessions.filter((s) => s.status !== 'cancelled' && s.team
-        && (s.team.trim() === t || `${s.team.trim()} - ${(s.coach || '').trim()}` === t));
+    const live = sessions.filter((s) => s.status !== 'cancelled' && s.team);
+    let rows = live.filter((s) => s.team.trim() === t || `${s.team.trim()} - ${(s.coach || '').trim()}` === t);
+    // A subscribed feed URL carries the "team - coach" label from when the parent subscribed. If the
+    // coach changed since, that label matches nothing and the parent's calendar would silently empty.
+    // Fall back to the team name alone — only when it's unambiguous (a single coach for that name).
+    if (!rows.length && t.includes(' - ')) {
+        const name = t.slice(0, t.lastIndexOf(' - ')).trim();
+        const byName = live.filter((s) => s.team.trim() === name);
+        if (new Set(byName.map((s) => (s.coach || '').trim())).size === 1) rows = byName;
+    }
 
     // Match the parent board: use the published date, but if the published week is already fully in
     // the past, roll each event forward to the current week by day-of-week (recurring schedules
