@@ -41,6 +41,14 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
         </receiver>
 
+        <!-- Phone-calendar sync: periodic re-sync alarm + re-arm after reboot (see CalendarSync) -->
+        <receiver android:name=".CalendarSync" android:exported="false">
+            <intent-filter>
+                <action android:name="com.squadio.app.CAL_SYNC" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -53,4 +61,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Write the parent's team schedule into a local "Squadio" calendar (asked only when they tap it) -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

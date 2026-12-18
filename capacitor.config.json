@@ -2,7 +2,7 @@
   "appId": "com.squadio.app",
   "appName": "Squadio",
   "webDir": "native-shell",
-  "appendUserAgent": "SquadioApp",
+  "appendUserAgent": "SquadioApp SquadioCal/1",
   "server": {
     "allowNavigation": [
       "squadio.techbynoam.com",
